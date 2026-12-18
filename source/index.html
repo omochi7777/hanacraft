@@ -1,0 +1,21 @@
+<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,"><title>花と記憶の箱庭 ｜ Meadow & Memory</title>
+<link rel="stylesheet" href="style.css">
+<body><canvas aria-label="箱庭の風景"></canvas>
+<header>
+<button id="date"><span id="year"></span><span id="day"></span><span id="season"></span></button>
+<button id="time"><span class="dial"><i></i><span>朝</span><span>昼</span><span>夕</span><span>夜</span><b></b></span></button>
+<button id="camera" aria-label="写真を撮る" title="写真を撮る"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 9L10 9L12 5L20 5L22 9L29 9L29 26L3 26Z M22 17A6 6 0 1 1 10 17A6 6 0 1 1 22 17 M6 12h2"/></svg></button>
+</header>
+<div id="finder" hidden><button id="leave">戻る</button><button id="shutter" aria-label="風景をPNGで保存"></button><button id="quiet">眺める</button></div>
+<div id="places" aria-label="庭を巡る"></div>
+<nav aria-label="箱庭のメニュー">
+<button>にわ</button><button>へや</button><button>つくる</button><button>もちもの</button>
+</nav>
+<div id="shade" hidden></div>
+<section id="sheet" role="dialog" aria-modal="true" aria-labelledby="heading" hidden>
+<button id="close" aria-label="帳面を閉じる">×</button><h2 id="heading"></h2><div id="page"></div>
+</section>
+<div id="msg" role="status">庭をひらいています…</div>
+<script type="module" src="main.js"></script></body></html>

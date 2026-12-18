@@ -1,0 +1,27 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>花と記憶の箱庭 ｜ 四季の見本帳</title>
+<style>
+body{background:#f6f1e6;color:#524334;margin:auto;padding:24px 5%;max-width:1080px;font:16px/1.8 "Yu Mincho",serif}
+small{color:#806646;letter-spacing:.22em}h1,h2{font-weight:400;letter-spacing:.1em}h1{font-size:clamp(21px,5vw,33px)}
+section{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}img{width:100%;display:block;box-shadow:0 3px 9px #482b111c}
+a{color:#4f6046}figure{margin:0;text-align:center}figcaption{padding-top:.4em}
+button{background:transparent;font:inherit;color:inherit;border:0;border-bottom:2px solid transparent;padding:9px 20px;cursor:pointer}button[aria-pressed=true]{border-color:#628060;color:#39684b}
+@media(max-width:650px){section{grid-template-columns:repeat(2,1fr)}}
+</style>
+<small>MEADOW & MEMORY　 /　04</small><h1>花と記憶の箱庭　四季の見本帳</h1>
+<p>縦画面で撮影したプレイ版の風景。写真を押すと原寸で開きます。　<a href="Play.html">箱庭を開く ↗</a></p>
+<section id="walk"></section>
+<h2>季節ごとの光</h2>
+<button aria-pressed="true">にわ</button><button aria-pressed="false">へや</button>
+<main></main>
+<script>
+const shot=(file,label)=>'<figure><a href="output/playwright/'+file+'.png"><img loading="lazy" alt="'+label+'" src="output/playwright/'+file+'.png"></a><figcaption>'+label+'</figcaption></figure>'
+document.querySelector('#walk').innerHTML=['garden-02','view-2','room-32','view-4'].map((f,i)=>shot(f,['夕暮れの家','花の丘','冬のアトリエ','作業台'][i])).join('')
+const buttons=[...document.querySelectorAll('button')]
+function show(index){
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',index===i))
+ document.querySelector('main').innerHTML=[...'春夏秋冬'].map((season,i)=>'<h2>'+season+'</h2><section>'+[...'朝昼夕夜'].map((time,j)=>shot((index?'room':'garden')+'-'+i+j,season+'の'+time)).join('')+'</section>').join('')
+}
+buttons.forEach((b,i)=>b.onclick=()=>show(i))
+show(0)
+</script></html>
