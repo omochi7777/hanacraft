@@ -1,9 +1,18 @@
-import {state as a,stage,flowers,woods,recipes as titles,dates,cost,seedOf,wall,surfaces,insert,fillRing,craft,fresh,restore} from './life.js'
-import {widths} from './works.js'
+import {state as a,stage,flowers,woods,recipes as titles,dates,cost,seedOf,meadowSeed,wall,surfaces,insert,fillRing,selectedParts,craft,fresh,restore} from './life.js'
+import {fitsFloor,measure,newSeed,sizeOf} from './joinery.js'
+import {openBook} from './book.js'
+import {colorName} from './colors.js'
 export const session={sample:null,edit:false,moving:null,selected:0,history:[],old:false}
 export function play({open,button,note,toast,page,places,go,close,active,commit,png}){
  const S=session
  const add=(text,fn,primary=false)=>button(page,text,fn,primary?'action':'')
+ function swatch(b,color){
+  b.classList.add('swatch')
+  b.style.setProperty('--tint',color)
+  const label=document.createElement('span')
+  label.textContent=colorName(color);b.append(label)
+  return b
+ }
  const tool=(text,fn)=>button(places,text,fn)
  const viewOf=name=>surfaces.includes(name)?(surfaces.indexOf(name)<2?0:3):a.works.find(x=>'top'+x.id===name)?.pos?.v
  const label=name=>name.startsWith('top')?'家具の上':name
@@ -11,7 +20,7 @@ export function play({open,button,note,toast,page,places,go,close,active,commit,
   S.moving=null;close();commit();if(msg)toast(msg)
  }
  function collect(p){
-  a.bag.push({k:p.k,color:p.color,at:a.day})
+  a.bag.push({k:p.k,color:p.color,at:a.day,...(p.parents?{parents:p.parents}:{})})
   refresh(flowers[p.k]+'を摘みました')
  }
  function plot(i){
@@ -19,13 +28,13 @@ export function play({open,button,note,toast,page,places,go,close,active,commit,
   open('花壇　'+(i+1)+'　'+st)
   if(!p){
    if(!a.seeds.length)note('花の丘で種を探してみよう。')
-   a.seeds.forEach((seed,j)=>add(flowers[seed.k]+'の種をまく',()=>{
+   a.seeds.forEach((seed,j)=>swatch(add(flowers[seed.k]+'の種をまく',()=>{
     a.plots[i]={...a.seeds.splice(j,1)[0],age:0}
     refresh(a.day%48>=36?'春まで土の中で眠ります':'種をまきました')
-   }))
+   }),seed.color))
    return
   }
-  note(flowers[p.k]+(p.mate?'　隣の花と交配しました':''))
+  note(flowers[p.k]+'　'+colorName(p.color)+(p.mate?'　隣の花と交配しました':''))
   if(st==='開花')add('花を摘む',()=>{a.plots[i]=null;collect(p)},true)
   if(['開花','枯れ花'].includes(st))add(p.mate?'交配した種をとる':'種をとる',()=>{
    a.seeds.push(seedOf(p));a.plots[i]=null;refresh('種をとりました')
@@ -42,7 +51,7 @@ export function play({open,button,note,toast,page,places,go,close,active,commit,
   const n=Math.floor(a.day/12)%4
   if(t.pick!==a.day)add(['枝と花枝','枝と葉','枝と木の実','冬の枝'][n]+'を集める',()=>{
    t.pick=a.day;a.wood[t.sp]+=age>=18?2:1
-   if(n!==3)a.bag.push({k:n,color:['#f9b6d0','#71904a','#d37b39'][n],at:a.day,botany:n})
+   if(n!==3)a.bag.push({k:n,color:['#f9b6d0','#71904a','#d37b39'][n],at:a.day,botany:n,sp:t.sp})
    refresh('木の恵みを受け取りました')
   },true)
   else note('次の朝にまた採れます。')
@@ -58,42 +67,74 @@ export function play({open,button,note,toast,page,places,go,close,active,commit,
   add('リースを編む　'+a.draft.length+'輪',()=>preview(null,true),true)
   add('リースの見本を見る',()=>preview(null))
   for(let kind=1;kind<5;kind++)add(titles[kind],()=>flowerRecipe(kind))
-  add('木でつくる',woodMenu,true)
+  add('木でつくる',()=>{preview(null,false,false,true);woodMenu()},true)
  }
- function flowerRecipe(kind){
+ function flowerRecipe(kind,selection=[],basketPlan=null){
   open(titles[kind])
-  note('花を選ぶと、その花から順に'+(kind===4?'１輪':'最大８輪')+'使います。')
-  if(!a.bag.length)note('花壇や丘で花を摘んできてください。')
-  a.bag.forEach((p,index)=>add(nameOf(p),()=>{
-   const parts=a.bag.slice(index,index+(kind===4?1:8)).map((f,i)=>({...f,u:i,d:1}))
-   preview({kind,parts,sp:0,index,made:a.day})
-  }))
+  if(!a.bag.length)return note('花壇や丘で花を摘んできてください。')
+  const dye=kind===4,chosen=new Set(selection)
+  function show(){
+   const indices=[...chosen]
+   const parts=selectedParts(indices)
+   preview({...basketPlan,kind,parts,sp:basketPlan?.sp??0,indices,made:a.day})
+  }
+  note(dye?'染料にする花材をひとつ選んでください。':'花材は８つまで。もう一度押すと外せます。')
+  const next=dye?null:add('',show,true)
+  function update(){
+   next.disabled=!basketPlan&&!chosen.size
+   next.textContent='仕上がりを見る　'+chosen.size+' / 8'
+  }
+  if(next){next.classList.add('preview');update()}
+  a.bag.forEach((p,index)=>{
+   const b=swatch(add(nameOf(p),()=>{
+    if(dye){chosen.add(index);return show()}
+    if(chosen.has(index))chosen.delete(index)
+    else if(chosen.size<8)chosen.add(index)
+    else return toast('花材は８つまでです')
+    b.setAttribute('aria-pressed',chosen.has(index));update()
+   }),p.color)
+   if(!dye)b.setAttribute('aria-pressed',chosen.has(index))
+  })
  }
- function nameOf(p){return (['花枝','葉','木の実'][p.botany]||flowers[p.k])+'　'+(a.day-p.at)+'日前'}
+ function nameOf(p){return (['花枝','葉','木の実'][p.botany]||flowers[p.k])+'　'+(a.day===p.at?'今日':(a.day-p.at)+'日前')}
+ function book(){close();openBook(w=>preview(w))}
+ const shapes=[]
+ let shapeIndex=-1
+ function design(w){
+  let seed=newSeed()
+  if(w.seed!=null){
+   const previous=sizeOf(w).form
+   while(sizeOf({...w,seed}).form===previous)seed=(seed+1)>>>0
+  }
+  // Keep only seeds: paint and basket selections carry over between shapes.
+  shapes.length=w.seed==null?0:shapeIndex+1
+  shapes.push(seed)
+  shapeIndex=shapes.length-1
+  preview({...w,seed})
+ }
  function woodMenu(){
   open('木工の手帳')
   for(let k=5;k<12;k++)add(titles[k],()=>{
    open(titles[k]);note(k===11?'樹皮１枚を使います。':'同じ木の材を'+cost[k]+'つ使います。')
-   if(k===11){if(a.bark)add('樹皮　'+a.bark+'枚',()=>preview({kind:k,parts:[],sp:0,made:a.day}));else note('成木を伐ると樹皮がとれます。')}
+   if(k===11){
+    add('樹皮　'+a.bark+'枚',()=>design({kind:k,parts:[],sp:0,made:a.day}))
+    if(!a.bark)note('成木を伐ると樹皮がとれます。')
+   }
    else woods.forEach((w,i)=>add(w+'　'+a.wood[i],()=>{
-    if(a.wood[i]<cost[k])return toast('木材が足りません')
-    preview({kind:k,parts:[],sp:i,made:a.day})
+    design({kind:k,parts:[],sp:i,made:a.day})
    }))
   })
  }
- function preview(sample,edit=false,old=false){
+ function preview(sample,edit=false,old=false,shop=false){
   if(!edit)S.history=[]
-  Object.assign(S,{sample,edit,old,moving:null});go(4)
+  Object.assign(S,{sample,edit,old,moving:null});go(shop||sample?.kind>=5?5:4)
  }
  function editModel(){return {kind:0,sp:0,made:a.day,parts:a.draft}}
  function finish(w){
   if(!w.parts.length&&w.kind<5)return toast('花を挿してください')
-  if(w.index!=null){
-   if(!w.parts.every((f,i)=>a.bag[i+w.index]?.color===f.color&&a.bag[i+w.index].at===f.at))return recipes()
-   a.bag.unshift(...a.bag.splice(w.index,w.parts.length))
-  }
   S.history=[]
-  const result=craft(w.kind,w.sp,w.parts)
+  const result=craft(w.kind,w.sp,w.parts,w.indices,w)
+  if(!result&&w.kind>=5)return toast(w.kind===11?'樹皮が足りません':'木材が足りません')
   S.sample=result||null;S.edit=false;S.old=false
   commit()
   if(result)detail(result)
@@ -103,56 +144,61 @@ export function play({open,button,note,toast,page,places,go,close,active,commit,
   const w=a.works.find(x=>x.slot===name)
   if(w)return detail(w)
   open(label(name))
-  const list=a.works.filter(x=>x.kind<4&&fits(x,name))
+  const list=a.works.filter(x=>displayable(x)&&fits(x,name))
   if(!list.length)note('ここに飾れる作品はまだありません。')
   for(const item of list)add(titles[item.kind]+'　No.'+item.id,()=>hang(item,name))
   add('レシピ帳をひらく',recipes,true)
  }
+ const displayable=w=>w.kind<4||w.kind===10||w.kind===11
  const fits=(w,name)=>wall(w.kind)===[surfaces[0],surfaces[2]].includes(name)
  function hang(w,name){
   S.moving=null
   for(const item of a.works)if(item.slot===name)delete item.slot
-  w.slot=name;commit();go(viewOf(name));toast('飾りました')
+  delete w.pos;w.slot=name;commit();go(viewOf(name));toast('飾りました')
  }
  function detail(w){
   open(titles[w.kind]+'　No.'+w.id)
   if(w.kind<4&&a.day-w.made>=12)note('穏やかに色が褪せてきました。')
+  if(w.kind>=5)note((w.kind===11?'樹皮':woods[w.sp])+'　'+sizeOf(w).label+'　'+measure(w))
   note(dates(w.made)+' 制作'+(w.slot?'　'+label(w.slot):w.pos?'　配置中':'　収納中'))
-  if(w.kind<4){
+  if(displayable(w)){
    add('飾る場所を選ぶ',()=>{
     open('飾る場所')
     const targets=[...surfaces,...a.works.filter(x=>x.pos&&x.kind<=9).map(x=>'top'+x.id)]
     for(const name of targets.filter(n=>fits(w,n)))add(label(name)+(name.startsWith('top')?' No.'+name.slice(3):'')+(a.works.some(x=>x.slot===name)?' ・入れ替え':''),()=>hang(w,name))
    },true)
-  }else{
+  }
+  if(w.kind>=5){
    for(let v of [0,3])add(v?'へやに置く':'にわに置く',()=>{
     S.moving=w;go(v);toast('置きたい床や地面をタップ')
    },true)
-   if(w.pos)add('回転する',()=>{w.pos.angle+=Math.PI/4;refresh()})
+   if(w.pos)add('回転する',()=>{
+    const pos={...w.pos,angle:w.pos.angle+Math.PI/4}
+    if(!fitsFloor(w,pos,a.works))return toast('回すにはもう少し広さが必要です')
+    w.pos=pos;refresh()
+   })
   }
   if(w.pos||w.slot)add('しまう',()=>{
    for(let item of a.works)if(item.slot==='top'+w.id)delete item.slot
    delete w.pos;delete w.slot;refresh('もちものに戻しました')
   })
-  if(a.dyes.length)add(w.kind<4?'紐を染める':'家具を塗る',()=>{
+  if(a.dyes.length)add(w.kind===1?'リボンを染める':w.kind<4?'紐を染める':'家具を塗る',()=>{
    open('染料を選ぶ')
-   a.dyes.forEach((c,i)=>add('●　'+c,()=>{w.paint=a.dyes.splice(i,1)[0];commit();preview(w)}).style.borderLeft='22px solid '+c)
+   a.dyes.forEach((c,i)=>swatch(add('この色で染める',()=>{w.paint=a.dyes.splice(i,1)[0];commit();preview(w)}),c))
   })
   add('回して見る',()=>preview(w))
  }
  function place(p,v){
   const w=S.moving
   if(!w||!p)return
-  let x=Math.round(p.x*8)/8,z=Math.round(p.z*8)/8,r=widths[w.kind]*.5
-  if((v===3?(Math.abs(x)>3.7-r||z<2.5+r||z>6.3||(x<.35+r&&Math.abs(z-4.23)<.93+r)):(Math.abs(x)>5||z<2.85+r||z>9.2||(Math.abs(x-1.77)<1.7+r&&Math.abs(z-4.65)<1.4+r)))||
-   a.works.some(other=>other!==w&&other.pos?.v===v&&Math.hypot(other.pos.x-x,other.pos.z-z)<r+widths[other.kind]/2+.08))return toast('もう少し広い場所を選んでください')
-  w.pos={x,z,v,angle:w.pos?.angle||0};S.moving=null;refresh('家具を置きました')
+  const x=Math.round(p.x*8)/8,z=Math.round(p.z*8)/8
+  if(!fitsFloor(w,{x,z,v,angle:w.pos?.angle||0},a.works))return toast('もう少し広い場所を選んでください')
+  delete w.slot;w.pos={x,z,v,angle:w.pos?.angle||0};S.moving=null;refresh('家具を置きました')
  }
  function basket(){
   open('花かご')
   a.bag.forEach((f,i)=>{
-   const b=add(nameOf(f),()=>{S.selected=i;close();commit()},i===S.selected)
-   b.style.borderLeft='12px solid '+f.color
+   swatch(add(nameOf(f),()=>{S.selected=i;close();commit()},i===S.selected),f.color)
   })
   if(!a.bag.length)note('花壇や丘で摘んだ花が入ります。')
   add('編むのをやめて花を戻す',()=>{
@@ -195,9 +241,39 @@ export function play({open,button,note,toast,page,places,go,close,active,commit,
   if(v===0)tool('育つ木',tree)
   if(v===2)tool('種探し',()=>{
    if(a.searched===a.day)return toast('今日はもう探しました')
-   a.searched=a.day;a.seeds.push(seedOf({k:a.day%3,color:['#e8b6ef','#91c3fa','#f79683'][a.day%3]}));commit();toast('種を見つけました')
+   const seed=meadowSeed(a.day)
+   a.searched=a.day;a.seeds.push(seed);commit();toast(colorName(seed.color)+'の'+flowers[seed.k]+'の種を見つけました')
   })
-  if(v!==4)return
+  if(v===3)tool('標本帳',book)
+  if(v===5&&S.sample){
+   const w=S.sample,tag=document.createElement('div')
+   tag.className='woodLabel'
+   tag.textContent=titles[w.kind]+'　'+(w.kind===11?'樹皮':woods[w.sp])+'　'+measure(w)
+   tag.append(document.createElement('br'),sizeOf(w).label)
+   places.append(tag)
+  }
+  if(v===5&&!S.sample?.id){
+   const w=S.sample
+   tool(w?'木工帳':'木工の手帳',woodMenu)
+   if(!w)return
+   const visit=i=>{
+    shapeIndex=i
+    preview({...w,seed:shapes[i]})
+   }
+   tool('戻る',()=>visit(shapeIndex-1)).disabled=shapeIndex===0
+   tool('進む',()=>visit(shapeIndex+1)).disabled=shapeIndex===shapes.length-1
+   tool('別の形',()=>design(w))
+   if(w.kind===10)tool('花材',()=>flowerRecipe(10,w.indices,w))
+   tool('染める',()=>{
+    open('仕上げの色')
+    add('木肌のまま',()=>preview({...w,paint:undefined}))
+    if(!a.dyes.length)note('花のレシピで染料を作れます。')
+    a.dyes.forEach(c=>swatch(add('試し塗り',()=>preview({...w,paint:c})),c))
+   })
+   tool('作る',()=>finish(w))
+   return
+  }
+  if(v<4)return
   if(S.edit){
    tool('かご '+a.bag.length,basket)
    tool('戻す',()=>{
@@ -208,6 +284,7 @@ export function play({open,button,note,toast,page,places,go,close,active,commit,
    tool('おまかせ',()=>placeFlower(0,0,true))
    tool('完成',()=>finish(editModel()))
   }else if(!S.sample)tool('自分で編む',()=>preview(null,true))
+  else if(S.sample.specimen)tool('標本帳',book)
   else if(S.sample.id){
    const w=S.sample
    if(w.kind<4){
@@ -220,7 +297,7 @@ export function play({open,button,note,toast,page,places,go,close,active,commit,
    }
    tool('詳細',()=>detail(a.works.find(x=>x.id===w.id)))
   }else{
-   tool('戻る',recipes)
+   tool('戻る',()=>S.sample.indices?flowerRecipe(S.sample.kind,S.sample.indices):recipes())
    tool('作る',()=>finish(S.sample))
   }
  }
@@ -228,6 +305,7 @@ export function play({open,button,note,toast,page,places,go,close,active,commit,
   open('もちもの帳');active(3)
   const tabs=document.createElement('div');tabs.className='tabrow';page.append(tabs)
   ;['草花','素材','作品','家具','手帳','保存'].forEach((name,i)=>button(tabs,name,()=>inventory(i)).setAttribute('aria-pressed',i===tab))
+  add('標本帳をひらく',book,true)
   if(tab===0){
    note('種 '+a.seeds.length+'粒　摘んだ花 '+a.bag.length+'輪　編みかけ '+a.draft.length+'輪')
    add('花壇へ',()=>go(1));add('リースを編む',()=>preview(null,true))
@@ -266,5 +344,6 @@ export function play({open,button,note,toast,page,places,go,close,active,commit,
   })
   add('庭をリセットする',()=>replace(JSON.stringify(fresh())))
  }
- return {adjust,inspectFlower,recipes,inventory,tree,plot,collect,actions,place,placeFlower,slot,detail,editModel}
+ function desk(){if(a.draft.length)preview(null,true);else recipes()}
+ return {book,desk,adjust,inspectFlower,recipes,inventory,tree,plot,collect,actions,place,placeFlower,slot,detail,editModel}
 }

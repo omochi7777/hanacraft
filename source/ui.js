@@ -19,7 +19,7 @@ export function journal(change,tick,nav,commit,png){
  function close(){
   sheet.hidden=shade.hidden=true
   for(let el of document.querySelectorAll('nav,header,#places'))el.inert=false
-  active(location<3?0:location-2);focus?.focus()
+  active(location<3?0:Math.min(2,location-2));focus?.focus()
  }
  function open(title){
   $('#heading').textContent=title;page.replaceChildren()
@@ -64,7 +64,7 @@ export function journal(change,tick,nav,commit,png){
   $('#time').setAttribute('aria-label','朝昼夕夜'[t]+'、時間を進める')
   turn+=oldTime==null?t:(t-oldTime+4)%4;oldTime=t
   $('.dial b').style.rotate=turn*90+'deg'
-  active(v<3?0:v-2)
+  active(v<3?0:Math.min(2,v-2))
   
   places.dataset.view=v
   places.replaceChildren()

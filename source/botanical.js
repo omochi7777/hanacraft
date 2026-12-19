@@ -52,7 +52,7 @@ export function botanics(s){
  let dust,material,pollen
  return (p,w,k,color,angles,detail=true)=>{
   if(!material){
-   const veins=paint(128,192,(c,r)=>{
+   const veins=paint('veins',128,192,(c,r)=>{
     c.fillStyle='#fffdf6';c.fillRect(0,0,128,192)
     for(let i=0;i<55;i++){
      const x=r()*128
@@ -72,7 +72,7 @@ export function botanics(s){
 }
 
 // Sewn ribbon loops with a satin highlight along the fold.
-export function bow(s,color){
+export function bow(s,color,knot=[0,.358,1.255],vase=false,scale=1){
  const ribbon=new T.MeshStandardMaterial({color:0xffffff,side:T.DoubleSide,roughness:.55})
  for(const side of [-1,1]){
   for(const loop of [true,false]){
@@ -81,12 +81,14 @@ export function bow(s,color){
     const t=Math.floor(i/6)/24,u=(i%6)/5-.5,a=PI*t
     const x=side*(loop?.266*Math.sin(a):(.057+.069*Math.sin(4*t)+.093*t+u*.103))
     const z=loop?1.265+Math.sin(a)*(.15*(t-.68)+u*.15):1.26+.34*t-.043*(1-Math.abs(u)*2)*t**6
-    const y=loop?.351+.078*Math.sin(a*2)+.021*Math.cos(u*6):.326-.18*t+.023*Math.sin(8*t+side)
+    const y=loop?.351+.078*Math.sin(a*2)+.021*Math.cos(u*6):.326+(vase?.21:-.18)*t+.023*Math.sin(8*t+side)
     attr.setXYZ(i,x,y,z)
    }
+   g.translate(0,-.358,-1.255)
+   if(vase)g.rotateX(PI/2)
    g.computeVertexNormals()
-   s.add(g,ribbon,[0,0,0],[1,1,1],color)
+   s.add(g,ribbon,knot,[scale,scale,scale],color)
   }
  }
- s.oval([0,.358,1.255],[.065,.072,.081],color,ribbon)
+ s.oval(knot,[.065,.072,.081].map(n=>n*scale),color,ribbon)
 }

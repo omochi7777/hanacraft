@@ -1,6 +1,19 @@
 import * as T from './vendor/three.js'
 import {PI,paint} from './studio.js'
 import {table} from './house.js'
+// Direction from the atelier towards its window (negative Z). A shallower
+// slope sends the winter light farther across the floor than the summer sun.
+export function windowLight(season,time){
+ const azimuth=[.37,-.055,-.44,.17][time]+[0,.12,-.085,-.16][season]
+ const slope=[.67,1.04,.46,.72][time]*[1,1.29,.86,.66][season]
+ const tint=[
+  [0xffdfa5,0xfff4dc,0xffa166,0x98baff],
+  [0xffe7bc,0xfffbee,0xffb879,0xa7caff],
+  [0xffcd8b,0xffe7b6,0xff9254,0xabbaff],
+  [0xffe4ca,0xe7f2ff,0xffb587,0x92bdff]
+ ][season][time]
+ return {azimuth,slope,tint,power:[3.9,3.45,4.2,.54][time]}
+}
 export function room(s,f,season,lights,glass){
  const {plank,box,oval,r,line,wood,bark}=s,oak=0x694734,beam=0x47342a,black=0x28272a
  box([0,-.155,2.6],[11,.12,11],0x352820)
@@ -26,13 +39,17 @@ export function room(s,f,season,lights,glass){
  box([0,6.21,2.8],[11,.55,8],beam,wood)
  plank([0,5.61,.04],[9.8,.76,.49],beam)
  for(let i=0;i<8;i++)plank([0,6.41,.68+i*1.03],[10,.65,1.04],oak)
- // several layers of forest outside
+ // The distant forest is a backdrop. Keep the window frame, plants and
+ // furniture in the shadow map without letting the whole forest eclipse it.
+ s.flush()
+ const pine=new T.ConeGeometry(1,1,8)
  for(let i=0;i<52;i++){
   let x=r()*24-12,z=-4-r()*11,h=5+r()*9
   line([x,-2,z],[x+.25,h,z],.068+r()*.14,0x514641,bark)
-  for(let j=0;j<9;j++)s.add(new T.ConeGeometry(1,1,8),null,[x,h-j*h*.093,z],[.48+j*.105,2.9,.56+j*.11],0x426059)
+  for(let j=0;j<9;j++)s.add(pine,null,[x,h-j*h*.093,z],[.48+j*.105,2.9,.56+j*.11],0x426059)
  }
  f.tree(-1.7,-1,-2.6,4)
+ s.flush(false)
  f.pot(1.57,0,.75,.48,3.06)
  f.pot(.43,0,1.18,.25,1.68)
  f.pot(-.16,0,.67,.21,.98)
@@ -93,7 +110,7 @@ export function room(s,f,season,lights,glass){
 export function bench(s,f,desk){
  const {r,plank,oval,line,card}=s
  // Sample the bare top edge of the supplied antique boards.
- let map=paint(1024,92,c=>c.drawImage(desk,0,0,desk.width,89,0,0,1024,92))
+ let map=paint('board',1024,92,c=>c.drawImage(desk,0,0,desk.width,89,0,0,1024,92))
  map.wrapS=T.MirroredRepeatWrapping;map.repeat.x=3
  let board=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.016})
  for(let i=-24;i<=24;i++)s.box([(i%2?.4:-.4),-.065,i*.446],[24,.13,.442],new T.Color(0xffebd5).multiplyScalar(.71+r()*.44),board)

@@ -21,7 +21,7 @@ export function cloudBank(c,r){
 
 export function atmosphere(scene,kind,season){
  const r=random(532)
- const soft=paint(64,64,c=>{
+ const soft=paint('soft',64,64,c=>{
   let g=c.createRadialGradient(32,32,0,32,32,32)
   g.addColorStop(0,'white');g.addColorStop(.18,'#ffffffbb');g.addColorStop(.48,'#ffffff43');g.addColorStop(1,'#ffffff00')
   c.fillStyle=g;c.fillRect(0,0,64,64)
@@ -44,27 +44,35 @@ export function atmosphere(scene,kind,season){
  }
  if(kind===1)layer('dust',135,.042,0xffefca,.60)
  if(kind===0&&season===1)layer('firefly',83,.19,0xffed73,.96)
- if(kind!==2&&season===3)layer('snow',600,.082,0xf4f7ff,.92)
+ if(kind<2&&season===3)layer('snow',600,.082,0xf4f7ff,.92)
  if(kind===0&&(season===0||season===2)){
-  const petal=paint(48,48,c=>{
+  const petal=paint('fall',48,48,c=>{
    c.fillStyle='white';c.beginPath();c.ellipse(24,24,9,20,-.85,0,2*PI);c.fill()
   })
   layer('leaf',season===0?80:54,season===0?.062:.104,season===0?0xffced7:0xe9a04a,.82,petal)
  }
  if(kind===0)layer('smoke',16,1.16,0xf9e5cf,.038)
- return (t,view,time)=>{
+ return (t,view,sky)=>{
   for(const {type,obj,xyz,pos,col} of layers){
-   obj.visible=(type!=='firefly'||time===3)&&(type!=='smoke'||view===0&&(season===3||time>=2))
+   if(type==='firefly')obj.material.opacity=.96*sky.night
+   if(type==='smoke')obj.material.opacity=view===0?.038*sky.smoke:0
+   obj.visible=obj.material.opacity>0
    if(!obj.visible)continue
    obj.position.x=view===2?-22:0
-   if(type==='dust')obj.material.opacity=time===3?.19:.55
+   if(type==='dust'){
+    obj.material.opacity=.66-.47*sky.night
+    obj.material.color.copy(scene.userData.windowLight.color)
+   }
    for(let i=0;i<pos.count;i++){
     const a=xyz[3*i],b=xyz[3*i+1],d=xyz[3*i+2]
     let x=(a-.5)*18,y,z=d*14-5,light=1
     if(type==='dust'){
      x=(a-.5)*4+.11*Math.sin(i+t*.6);z=d*2.75
      y=.48+b*4.36+.13*Math.sin(i*.7+t*.43)
-     light=.51+.47*Math.sin(i+t*.85)
+     const {azimuth,slope}=scene.userData.windowLight
+     const wx=x+(z+.13)*azimuth,wy=y+(z+.13)*slope
+     const lit=Math.abs(wx)<2.2&&wy<5.2&&Math.abs(wx%1.13)>.09&&Math.abs((wy-.38)%1.21)>.1
+     light=(lit?1.22:.12)*(.51+.47*Math.sin(i+t*.85))
     }else if(type==='firefly'){
      x+=.47*Math.sin(t*.61+i);z+=.45*Math.cos(t*.5+i)
      y=.44+b*1.52+.29*Math.cos(t*.89+i)

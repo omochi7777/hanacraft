@@ -4,6 +4,7 @@ import {house} from './house.js'
 export function garden(s,f,season,day,lights,glass,wild){
  const {box,r,line,card,plank,oval}=s
  house(s,f,season,lights,glass)
+ const branches=s.scene.userData.tree=[]
  let winter=season===3
  const elevation=(x,z)=>Math.min(1,Math.max(0,(-x-12)/5))*(
   .52*Math.sin(x*.39+1.8)*Math.cos(z*.38)+.35*Math.cos(z*.54)+.32)
@@ -19,8 +20,12 @@ export function garden(s,f,season,day,lights,glass,wild){
   oval([-1-z*.25,.012,z],[.68+r()*.23,.043,.34],r()<.5?0xb9aa94:0x9f927c,s.plaster,[0,r()*.42,0])
  }
  for(let x of [-7,5.6,8,-11,12])f.tree(x,0,-2-r()*5,4.2+r()*3)
- if(state.tree.cut)line([4.15,0,2.54],[4.15,.33,2.54],.23,0x734933,s.bark)
- else f.tree(4.15,0,2.54,Math.min(5.2,1+(day-state.tree.planted)*.085),false,state.tree.sp)
+ if(state.tree.cut){
+  const a=new T.Vector3(4.15,0,2.54),b=new T.Vector3(4.15,.33,2.54)
+  branches.push({a,b,radius:.29})
+  line(a.toArray(),b.toArray(),.23,0x734933,s.bark)
+ }
+ else f.tree(4.15,0,2.54,Math.min(5.2,1+(day-state.tree.planted)*.085),false,state.tree.sp,branches)
  const meadow=[0x8b964e,0x75883e,0xbb8b42,0xb4a687][season]
  for(let i=0;i<8200;i++){
   let x=r()*41-33,z=r()*19-7,h=.14+r()*.45
@@ -50,7 +55,11 @@ export function garden(s,f,season,day,lights,glass,wild){
   for(let j=0;j<6;j++){
    let x=.52+j*.5
    const plant=state.plots[i*6+j]
-   if(plant?.age){
+   if(plant?.age===0){
+    oval([x,.27,z],[.195,.089,.23],winter?0x90715a:0x90613e,s.plaster)
+    for(let side of [-1,1])oval([x+side*.078,.34,z+.025*side],[.041,.022,.033],0xb58254)
+    box([x,.555,z+.409],[.173,.102,.009],plant.color)
+   }else if(plant){
     const st=stage(plant)
     if(st==='開花'||st==='枯れ花'){
      for(let b=0;b<7;b++)f.flower(x+r()*.34-.17,.24,z+r()*.58-.29,.28+r()*.42,plant.k,.13+r()*.092,true,st==='枯れ花'?0x927452:plant.color)

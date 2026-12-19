@@ -4,18 +4,23 @@ export const V=(...p)=>new T.Vector3(...p), PI=Math.PI
 export function random(seed){
  return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
 }
-export function paint(w,h,fn){
+// Only fixed artwork keys belong here. Materials remain scene-local.
+const textures=new Map()
+export function paint(key,w,h,fn){
+ if(textures.has(key))return textures.get(key)
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
  fn(canvas.getContext('2d'),random(518))
  const tex=new T.CanvasTexture(canvas)
  tex.colorSpace=T.SRGBColorSpace
+ tex.userData.shared=true
+ textures.set(key,tex)
  return tex
 }
 export function studio(scene,seed=18){
  const r=random(seed), batches=new Map(), mats=new Map(), dummy=new T.Object3D()
  const cube=new T.BoxGeometry(), round=new RoundedBoxGeometry(1,1,1,1,.035)
  const ball=new T.SphereGeometry(1,10,7),rod=new T.CylinderGeometry(1,1,1,8)
- const shadowMat=new T.MeshBasicMaterial({map:paint(96,96,c=>{
+ const shadowMat=new T.MeshBasicMaterial({map:paint('shadow',96,96,c=>{
   const g=c.createRadialGradient(48,48,0,48,48,48)
   g.addColorStop(0,'#1b0e07b0');g.addColorStop(.56,'#25170460');g.addColorStop(1,'#27170a00')
   c.fillStyle=g;c.fillRect(0,0,96,96)
@@ -24,7 +29,7 @@ export function studio(scene,seed=18){
  const quad=new T.PlaneGeometry(), up=V(0,1,0)
  function surface(name){
   if(mats.has(name))return mats.get(name)
-  const grain=paint(512,256,(c,q)=>{
+  const grain=paint(name,512,256,(c,q)=>{
    c.fillStyle='#e8e5de';c.fillRect(0,0,512,256)
    for(let i=0;i<31000;i++){
     c.fillStyle=q()<.5?'#321e1122':'#ffffff55'
@@ -70,16 +75,19 @@ export function studio(scene,seed=18){
  }
  function lamp(p,color,power,dist,radius){
   let l=new T.PointLight(color,power,dist);l.position.set(...p);scene.add(l)
-  let map=paint(128,128,c=>{
+  let map=paint('halo',128,128,c=>{
    let g=c.createRadialGradient(64,64,0,64,64,64)
-   for(let [v,a] of [[0,1],[.16,.52],[.5,.13],[1,0]])g.addColorStop(v,'rgba(255,210,123,'+a+')')
+   for(let i=0;i<=48;i++){
+    const v=i/48,alpha=Math.exp(-5*v)*(1-v*v)**3
+    g.addColorStop(v,'rgba(255,210,123,'+alpha+')')
+   }
    c.fillStyle=g;c.fillRect(0,0,128,128)
   })
   let s=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
   s.scale.setScalar(radius);s.position.copy(l.position);scene.add(s)
   return {l,s,power}
  }
- function flush(){
+ function flush(castShadow=true){
   for(let {geo,mat,list} of batches.values()){
    let m=new T.InstancedMesh(geo,mat,list.length)
    list.forEach(([a,c,index],i)=>{
@@ -89,7 +97,7 @@ export function studio(scene,seed=18){
      ;(parts[index]??=[]).push({mesh:m,id:i,base:a})
     }
    })
-   m.receiveShadow=true;m.castShadow=!mat.userData.noShadow&&!mat.transparent
+   m.receiveShadow=true;m.castShadow=castShadow&&!mat.userData.noShadow&&!mat.transparent
    scene.add(m)
   }
   batches.clear()

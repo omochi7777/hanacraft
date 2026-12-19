@@ -1,0 +1,11 @@
+/dist/
+/Hanacraft-Pages.zip
+.playwright-cli/
+__pycache__/
+*.pyc
+/output/*
+!/output/playwright/
+/output/playwright/*
+!/output/playwright/garden-[0-3][0-3].png
+!/output/playwright/room-[0-3][0-3].png
+!/output/playwright/view-[124].png

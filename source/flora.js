@@ -3,7 +3,7 @@ import {botanics} from './botanical.js'
 import {PI,paint,random} from './studio.js'
 const tau=PI*2
 function petalMap(n){
- return paint(192,192,(c,r)=>{
+ return paint('petals'+n,192,192,(c,r)=>{
   c.translate(96,96)
   for(let i=0;i<n;i++){
    c.rotate(tau/n);c.save();c.scale(14/n,.85+r()*.15)
@@ -31,7 +31,7 @@ export function flora(s,season,wind){
  const head=botanics(s)
  const petals=[18,6,9].map(n=>cutout(petalMap(n)))
  const palette=[['#fffcef','#9ecaff','#ffa2bc'],['#fff9db','#a798f7','#ffc448'],['#fff0d2','#e57851','#ffac40'],['#eee','#daccee','#f1dddb']][season]
- const grass=cutout(paint(256,256,(c,q)=>{
+ const grass=cutout(paint('grass',256,256,(c,q)=>{
   for(let i=0;i<59;i++){
    let x=q()*256,y=10+q()*158,dx=(q()-.5)*92
    c.fillStyle='hsl(48 22% '+(45+q()*54)+'%)'
@@ -45,7 +45,7 @@ export function flora(s,season,wind){
   shader.vertexShader='uniform float breeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',
    '#include <begin_vertex>\ntransformed.x+=uv.y*uv.y*.047*sin(breeze*1.6+instanceMatrix[3].x*2.+instanceMatrix[3].z);')
  }
- const leaf=cutout(paint(96,128,c=>{
+ const leaf=cutout(paint('leaf',96,128,c=>{
   c.fillStyle='#fff';c.beginPath();c.moveTo(48,128);c.bezierCurveTo(-23,52,30,29,48,0);c.bezierCurveTo(104,69,92,76,48,128);c.fill()
   c.strokeStyle='#998';c.beginPath();c.moveTo(48,128);c.lineTo(48,12);c.stroke()
  }))
@@ -59,20 +59,21 @@ export function flora(s,season,wind){
   else card([x+dx,y+h,z],w,w,col,petals[k],rot)
   return [x+dx,y+h,z]
  }
- const spray=cutout(paint(128,128,(c,q)=>{
+ const spray=cutout(paint('spray',128,128,(c,q)=>{
   for(let i=0;i<128;i++){
    let a=q()*tau,d=Math.sqrt(q())*58
    c.fillStyle='hsl(53 16% '+(48+q()*51)+'%)'
    c.beginPath();c.ellipse(64+Math.cos(a)*d,64+Math.sin(a)*d,3+q()*5,2+q()*2,a,0,tau);c.fill()
   }
  }))
- function tree(x,y,z,h,potted=false,species=0){
+ function tree(x,y,z,h,potted=false,species=0,branches){
   // Growth and seasonal foliage share the same branch skeleton.
   const r=random(Math.round(x*7192+z*151)),detail=random(727)
  
   const color=potted?0x758539:species===4&&season===2?0xc54222:[0x89a451,0x537739,0xc66829,0xbdcad0][season]
   function branch(a,len,angle,n){
    let b=[a[0]+len*Math.sin(angle),a[1]+len*(.48+r()*.52)*Math.cos(angle),a[2]+len*(r()-.5)]
+   branches?.push({a:new T.Vector3(...a),b:new T.Vector3(...b),radius:Math.max(.14,h*(n<2&&season!==3?.125:.045))})
    line(a,b,len*(potted?.009:.013)*(n+1),species===1?0xe0d7ca:0x68462e,bark)
    if(n<2&&(season!==3||potted))for(let j=0;j<(potted?9:11);j++){
     let size=h*(potted?.025+detail()*.041:.073+detail()*.104)

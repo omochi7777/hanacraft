@@ -1,46 +1,73 @@
 import * as T from './vendor/three.js'
 import {bow} from './botanical.js'
+import {doily} from './slots.js'
 import {studio,PI,V} from './studio.js'
 import {flora} from './flora.js'
 import {wreath} from './interior.js'
 import {state,wall} from './life.js'
-export const heights=[0,0,0,0,0,.48,.5,.78,1.27,.52,.5,.4]
-export const widths=[0,0,0,0,0,.48,.52,1.32,1.02,1.42,.54,.45]
+import {sizeOf,buildWood,timber} from './joinery.js'
+export {sizeOf} from './joinery.js'
+function dyeBottle(s,color){
+ const profile=[[0,0],[.35,0],[.395,.052],[.395,.72],[.366,.783],[.165,.89],[.165,.98],[.19,1],[.19,1.068],[0,1.068]]
+ const glaze=new T.MeshStandardMaterial({roughness:.17})
+ s.add(new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),48),glaze,[0,0,0],[1,1,1],color)
+ s.add(new T.CylinderGeometry(.139,.124,.135,24),s.wood,[0,1.13,0],[1,1,1],0xc49458)
+ for(let y of [.09,.69,1.04])s.add(new T.TorusGeometry(y===1.04?.19:.395,.009,8,48),glaze,[0,y,0],[1,1,1],0xbd8949,[PI/2,0,0])
+ s.add(new T.CylinderGeometry(.398,.398,.36,48,1,true),s.plaster,[0,.39,0],[1,1,1],0xffefcd)
+ s.oval([0,.39,.399],[.114,.129,.014],color)
+ s.shadow(0,0,0,1.25,1.25)
+}
+function vase(s,ribbon){
+ // One continuous profile joins the foot, shoulder, rolled lip and inner wall.
+ const profile=[[0,0],[.265,0],[.28,.04],[.27,.07],[.35,.19],[.374,.33],[.35,.44],
+  [.296,.51],[.222,.56],[.2,.61],[.2,.7],[.232,.732],[.235,.76],[.222,.78],
+  [.196,.78],[.18,.75],[.167,.62],[.174,.53],[0,.45]]
+ const glaze=new T.MeshStandardMaterial({roughness:.29})
+ s.add(new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),48),glaze,[0,0,0],[1,1,1],0x9cc8be)
+ for(const [y,r] of [[.061,.276],[.755,.235],[.471,.329]]){
+  s.add(new T.TorusGeometry(r,.009,8,48),glaze,[0,y,0],[1,1,1],0xeaca8d,[PI/2,0,0])
+ }
+ s.add(new T.CylinderGeometry(.211,.211,.078,48,1,true),null,[0,.64,0],[1,1,1],ribbon)
+ bow(s,ribbon,[0,.64,.254],true)
+}
+function sprig(s,f,p,tip,color,upright,angle){
+ const tilt=upright?-.53:-PI/2,yaw=upright?angle*.35:angle
+ if(p.botany!==1&&p.botany!==2)return f.head(tip,upright?.55:.46,p.k,color,[tilt,yaw,angle])
+ const orientation=new T.Quaternion().setFromEuler(new T.Euler(tilt,yaw,0,'YXZ'))
+ const at=(x,y,z)=>V(x,y,z).applyQuaternion(orientation).add(V(...tip)).toArray()
+ if(p.botany===1){
+  for(let j=-2;j<=2;j++){
+   const a=j*.61
+   const q=new T.Quaternion().setFromAxisAngle(V(0,0,1),a).premultiply(orientation)
+   s.card(at(-.109*Math.sin(a),.109*Math.cos(a),.009*j),.143,.305,color,f.leaf,q)
+  }
+ }else if(p.botany===2){
+  for(let j=0;j<7;j++){
+   const a=j*PI/3,r=j?.133:0,b=at(r*Math.cos(a),r*Math.sin(a),j?.03:.099)
+   s.line(tip,b,.009,0x746139)
+   s.oval(b,[.073,.081,.072],color)
+   s.oval([b[0],b[1]+.06,b[2]+.028],[.022,.019,.022],0x664636)
+  }
+ }
+}
 export function model(w,day){
  const g=new T.Group(),s=studio(g,59),k=w.kind
  const {line,oval,plank,card}=s
  const aged=Math.min(1,Math.max(0,(day-w.made)/48))
- const wood=new T.Color(w.paint||[0xb07750,0xe8cfa3,0x97633f,0x664332,0xbc7144,0xca9058][w.sp]).multiplyScalar(1-.34*aged)
- if(k>=5){
-  const width=widths[k],h=heights[k],d=k===7?.74:.46
-  if(k>=10){
-   for(let j=0;j<16;j++){
-    const y=h*j/16
-    for(let i=0;i<32;i++){
-     const p=a=>[Math.cos(a)*(.17+y*.18),y+.014,Math.sin(a)*(.17+y*.18)]
-     line(p(i*PI/16),p((i+1)*PI/16),.016,wood.clone().multiplyScalar((j+i)%2?.88:1),k===10?s.wood:s.bark)
-    }
-   }
-   oval([0,.018,0],[.185,.02,.185],wood,s.wood)
-   if(k===10)for(let i=0;i<20;i++){
-    let p=a=>[.25*Math.cos(a),h+.31*Math.sin(a),0]
-    line(p(i*PI/20),p((i+1)*PI/20),.018,wood,s.wood)
-   }
-  }else{
-   for(let j=0;j<(k===8?4:1);j++)for(let i=-2;i<=2;i++)
-    plank([0,h-.028-j*.36,i*d/5],[width,.055,d/5-.004],wood)
-   for(let a of [-1,1]){
-    for(let b of [-1,1]){
-     let x=a*(width/2-.05),z=b*(d/2-.05)
-     plank([x,h/2,z],[h,.064,.067],wood,[0,0,PI/2])
-     oval([x,h,z],[.013,.007,.013],0xc29c4e)
-    }
-    plank([0,h-.09,a*(d/2-.05)],[width-.11,.085,.042],wood)
-    if(k===6||k===9){
-     plank([a*(width/2-.05),h+.24,-d/2],[.53,.055,.055],wood,[-.09,0,PI/2])
-     plank([0,h+.32+a*.078,-d/2],[width,.124,.035],wood)
-    }
-   }
+ const wood=new T.Color(w.paint||timber[w.sp]).multiplyScalar(1-.34*aged)
+ if(k===4)dyeBottle(s,w.parts[0].color)
+ else if(k>=5){
+  buildWood(s,w,wood)
+  if(k===10&&w.parts.length){
+   const {width,depth,top}=sizeOf(w)
+   const cluster=new T.Group(),branch=studio(cluster),leaves=flora(branch,0,{value:0})
+   w.parts.forEach((p,i)=>{
+    const a=i*2.4,r=.4*Math.sqrt(i/w.parts.length)
+    const tip=[width*r*Math.cos(a),top+.072+.054*Math.cos(a),depth*r*Math.sin(a)]
+    line([0,.05,0],tip,.006,0x708451)
+    sprig(branch,leaves,p,tip.map(x=>x/.32),p.color,true,Math.sin(a))
+   })
+   branch.flush();cluster.scale.setScalar(.32);g.add(cluster)
   }
  }else{
   const f=flora(s,0,{value:0})
@@ -55,19 +82,33 @@ export function model(w,day){
      plank([0,.08,a*1.29],[1.9,.13,.13],wood)
     }
    }
-   if(k===1)f.pot(0,0,0,.34,0)
+   const ribbon=w.paint||0xbd6055
+   if(k===1)vase(s,ribbon)
    w.parts.forEach((p,i)=>{
-    const angle=i*2.4,l=.26+.59*Math.sqrt(i/w.parts.length)
-    const x=l*Math.cos(angle),z=(k===2?1:-1)*(.36+.57*Math.sin(angle)+.14*i/w.parts.length)
-    const y=.14+i*.019
+    const n=w.parts.length,ring=n>=7?n-1:n
+    const a=i*2*PI/ring+(n===2?PI/2:.12)
     const c=new T.Color(p.color).lerp(new T.Color(0xb7915f),Math.min(.82,(k===2?.54:0)+(day-p.at)/52))
-    if(k===1)f.flower(x*.64,.28,l*Math.sin(angle)*.69,.76+i*.046,p.k,.53,true,c)
-    else{
-     line([0,.12,k===2?-.98:.99],[x,y,z],.014,0x788049)
-     f.head([x,y,z],.48,p.k,c,[-PI/2,angle,0])
+    if(k===1){
+     const r=n===1||i===ring?0:Math.min(.64,.19+.071*n)
+     const x=r*Math.sin(a),z=r*Math.cos(a)
+     const tip=[x,1.57-z*.43,z]
+     const neck=[x*.16,.776,z*.16]
+     line([0,.46,0],neck,.016,0x62713e)
+     line(neck,tip,.016,0x62713e)
+     if(p.botany!==1)for(const side of [-1,1]){
+      card([x*.56+side*.11,1.01,z*.56],.165,.38,0x748446,f.leaf,[-.34,a*.15,-side*.97])
+     }
+     sprig(s,f,p,tip,c,true,Math.sin(a))
+    }else{
+     const sign=k===2?1:-1
+     const row=n<=2?0:i%2,cols=n<=2?n:Math.ceil((n-row)/2)
+     const x=((n<=2?i:Math.floor(i/2))-(cols-1)/2)*.46
+     const tip=[x,.16+i*.013,sign*((row?.2:.74)-Math.abs(x)*.25+.046*Math.sin(i*4))]
+     line([0,.12,-sign*.99],tip,.014,0x788049)
+     sprig(s,f,p,tip,c,false,a)
     }
    })
-   oval([0,k===1?.48:.2,k===1?0:k===2?-.76:.79],[.29,.075,k===1?.27:.084],w.paint||0xbd745f)
+   if(k!==1)bow(s,ribbon,[0,.243,k===2?-.76:.79],false,.73)
   }
  }
  s.flush()
@@ -80,9 +121,11 @@ export function furnish(scene,view,slots){
   g.position.set(p.x,0,p.z);g.rotation.y=p.angle;scene.add(g)
   placed.push({w,g})
   if(w.kind<=9){
-   const anchor=new T.Group()
-   anchor.position.set(p.x,heights[w.kind]+.02,p.z)
-   anchor.name='top'+w.id;slots.push(anchor);scene.add(anchor)
+   const {top,width,depth,form}=sizeOf(w)
+   const usable=depth*(w.kind===8&&form===1?.58:1)
+   const lace=doily(scene,'top'+w.id,p.x,top+.009,p.z,Math.min(.49,width*.86,usable*.82))
+   lace.userData.surface={width,depth:usable,angle:p.angle}
+   slots.push(lace)
   }
  }
  for(const anchor of slots){
@@ -90,8 +133,17 @@ export function furnish(scene,view,slots){
   if(!w)continue
   anchor.visible=false
   const g=model(w,state.day);g.position.copy(anchor.position)
-  g.scale.setScalar(w.kind===1?.41:.29)
+  g.scale.setScalar(w.kind>=10?.76:w.kind===1?.41:.29)
+  const surface=anchor.userData.surface
+  if(surface){
+   g.rotation.y=surface.angle
+   if(w.kind>=10){
+    const {width,depth}=sizeOf(w)
+    g.scale.setScalar(Math.min(.76,surface.width/width*.95,surface.depth/depth*.95))
+   }
+  }
   if(wall(w.kind))g.rotation.x=PI/2
+  placed.push({w,g})
   scene.add(g)
  }
  return placed

@@ -3,6 +3,8 @@ import {atmosphere,cloudBank} from './weather.js'
 import {printView} from './photo.js'
 import {grabFlower} from './arrange.js'
 import {state,advance,save,loadError} from './life.js'
+import {workshop} from './workshop.js'
+import {sizeOf} from './joinery.js'
 import {model,furnish} from './works.js'
 import {session} from './play.js'
 import {journal} from './ui.js'
@@ -11,6 +13,7 @@ import {lens} from './lens.js'
 import {studio,paint,V,PI,random} from './studio.js'
 import {flora} from './flora.js'
 import {garden} from './garden.js'
+import {daylight,crossfade} from './daylight.js'
 import {room,bench,wreath} from './interior.js'
 
 const $=s=>document.querySelector(s), canvas=$('canvas'), message=$('#msg')
@@ -28,7 +31,7 @@ const photograph=lens(renderer,camera)
 const wind={value:0}, images=['assets/hill.jpg','assets/desk.jpg'].map(src=>{
  const image=new Image();image.dataset.src=src;return image
 })
-const grain=paint(192,192,(c,r)=>{
+const grain=paint('noise',192,192,(c,r)=>{
  for(let i=0;i<192*192;i++){
   c.fillStyle=r()<.5?'#fff':'#000';c.globalAlpha=r()*.048;c.fillRect(i%192,Math.floor(i/192),1,1)
  }
@@ -37,10 +40,10 @@ document.body.style.setProperty('--noise','url('+grain.image.toDataURL()+')')
 let day=0,time=0,view=0,scene,kind=-1,season,lights,glass,sun,ambient,rim,sky,particles
 day=state.day;time=state.time
 let wild=[],placed=[]
-function commit(){
+function commit(animate=false){
  day=state.day;time=state.time
  if(!save())ui.toast('保存できません。書き出してください')
- rebuild();lighting();frame()
+ rebuild();lighting(animate);frame()
 }
 function png(w,transparent=false){
  const target=new T.WebGLRenderTarget(1400,1400,{colorSpace:T.SRGBColorSpace})
@@ -62,19 +65,29 @@ function png(w,transparent=false){
  const a=document.createElement('a')
  a.href=out.toDataURL();a.download='Hanacraft-'+w.id+'.png';a.click()
 }
-const skyColor=[0xb7d3e2,0xa0caea,0xca9e99,0x293650]
-function clear(){
+function clear(root=scene){
  const resources=new Set()
- scene?.traverse(o=>{
+ root?.traverse(o=>{
   if(o.isInstancedMesh)o.dispose()
   if(o.isLight)o.dispose()
-  for(let a of [o.geometry,o.material,o.material?.map,o.material?.bumpMap])if(a)resources.add(a)
+  for(let a of [o.geometry,o.material,o.material?.map,o.material?.bumpMap])if(a&&!a.userData?.shared)resources.add(a)
  })
  resources.forEach(a=>a.dispose())
 }
+let furniture
+function replaceFurniture(){
+ if(furniture){scene.remove(furniture);clear(furniture);furniture=null}
+ const w=session.sample
+ if(!w)return
+ furniture=model(w,day)
+ const {width,height,depth}=sizeOf(w)
+ furniture.scale.setScalar(Math.min(2.6,1.68/Math.max(width,depth),1.32/height))
+ scene.add(furniture)
+}
 function rebuild(){
  cancelGrip();start=null;pointers.clear()
- clear()
+ if(kind===3&&view===5){replaceFurniture();return}
+ clear();furniture=null
  kind=Math.max(0,view-2)
  season=Math.floor(day/12)%4
  scene=new T.Scene()
@@ -84,23 +97,26 @@ function rebuild(){
  wild=[]
  if(kind===0)garden(s,f,season,day,lights,glass,wild)
  if(kind===1)room(s,f,season,lights,glass)
+ if(kind===3){
+  workshop(s,f,lights,glass)
+  replaceFurniture()
+ }
  if(kind===2){
   bench(s,f,images[1])
   const sample=session.edit?ui.game.editModel():session.sample
   if(!sample)wreath(s,f)
   else{
    const obj=model(sample,session.old?sample.made:day)
-   if(sample.kind>=5)obj.scale.setScalar(1.74)
    scene.add(obj)
   }
  }
  s.flush()
- slots=markers(scene,kind)
- placed=kind===2?[]:furnish(scene,kind===0?0:3,slots)
+ slots=kind===3?[]:markers(scene,kind)
+ placed=kind>=2?[]:furnish(scene,kind===0?0:3,slots)
  scene.background=new T.Color()
- scene.fog=new T.FogExp2(0xabcad4,[.035,.063,.012][kind])
+ scene.fog=kind===1?new T.Fog(0xabcad4,6.4,22):new T.FogExp2(0xabcad4,[.035,0,.012,.026][kind])
  if(kind===0){
-  let map=paint(2048,1536,(c,r)=>{
+  let map=paint('sky',2048,1536,(c,r)=>{
    const g=c.createLinearGradient(0,0,0,1100)
    g.addColorStop(0,'#5d8eb3');g.addColorStop(.65,'#94b7d0');g.addColorStop(1,'#e4d3bd')
    c.fillStyle=g;c.fillRect(0,0,2048,1536)
@@ -122,43 +138,57 @@ function rebuild(){
  scene.add(sun,sun.target,ambient,rim)
  sun.castShadow=true
  sun.shadow.mapSize.setScalar(innerWidth<650?1024:2048)
- let d=[10,6,2.6][kind]
+ let d=[10,6,2.6,5][kind]
  Object.assign(sun.shadow.camera,{left:-d,right:d,bottom:-d,top:d,near:.1,far:50})
  sun.shadow.camera.updateProjectionMatrix()
  sun.shadow.normalBias=.012;sun.shadow.bias=-.00025
  particles=atmosphere(scene,kind,season)
 }
-function lighting(){
- dirty=true
- const night=time===3,evening=time===2
- let color=new T.Color(skyColor[time])
- if(season===3&&!night)color.lerp(new T.Color(0xd8e4ee),.46)
- if(kind===1&&time<3)color.lerp(new T.Color(0xb3d9ef),.46)
- if(kind===2)color.set([0xa68c72,0xcbb498,0xa97959,0x463938][time])
- scene.background.copy(color);scene.fog.color.copy(color)
- if(kind===0){
-  sky.position.x=view===2?-37:-16;sky.position.y=view===2?14:8;sky.material.color.set([0xf5f2ff,0xffffff,0xffc6bf,0x354460][time])
-  if(season===3)sky.material.color.lerp(new T.Color(0xcbd6e1),night?.04:.32)
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+let currentLight,fade
+function applyLight(light){
+ currentLight=light
+ scene.background.copy(light.background)
+ scene.fog.color.copy(light.fog)
+ if(kind===0)sky.material.color.copy(light.sky)
+ ambient.color.copy(light.ambient);ambient.intensity=light.ambientPower
+ rim.intensity=light.rimPower
+ sun.color.copy(light.sun);sun.intensity=light.sunPower
+ sun.position.copy(light.position)
+ if(kind===1){
+  const window=scene.userData.windowLight
+  window.azimuth=sun.position.x/10
+  window.slope=(sun.position.y-1)/10
+  window.power=sun.intensity
  }
- ambient.color.set([0xeceefe,0xf3f9ff,0xe1d8fa,0xabbffc][time])
- ambient.intensity=[1.46,1.61,1.33,.56][time]*(kind===1?.84:1)
- rim.intensity=night?.15:.52
- sun.color.set([0xffe3c6,0xfff2d8,0xffae84,0x9fb5ff][time])
- sun.intensity=[2.17,2.42,2.02,.45][time]
- let x=view===2?-22:0
- sun.target.position.set(x,0,kind===1?2:1)
- sun.position.set(x+(time===0?-7:7),[6,12,4,9][time],kind===1?-8:7)
- glass.emissiveIntensity=night?2:evening?1.1:.04
- glass.color.set(night||evening?0xffbe79:0x7198b3)
- for(let {l,s,power} of lights){
-  let strength=night?1:evening?.76:season===3&&kind===1?.34:.04
-  l.intensity=power*strength;s.material.opacity=strength
+ glass.color.copy(light.glass)
+ glass.emissive.copy(light.emission);glass.emissiveIntensity=light.emissionPower
+ for(const {l,s,power} of lights){
+  l.intensity=power*light.lamp;s.material.opacity=light.lamp
  }
- particles(wind.value,view,time)
  renderer.shadowMap.needsUpdate=true
+ document.body.style.setProperty('--leak','rgba(255,175,122,'+(.149*light.dusk)+')')
+}
+function lighting(animate=false){
+ dirty=true
+ if(kind===0){
+  sky.position.x=view===2?-37:-16;sky.position.y=view===2?14:8
+ }
+ sun.target.position.set(view===2?-22:0,kind===1?1:0,kind===1?2:1)
+ if(kind===1){
+  scene.userData.windowLight={color:sun.color}
+  sun.shadow.radius=2.3
+  rim.position.set(-1,4,6)
+ }
+ if(kind===3)rim.position.set(-2,3,4)
+ if(animate&&!reducedMotion.matches){
+  const target=daylight(view,season,time)
+  fade={view,day,time,target,sample:crossfade(currentLight,target,performance.now())}
+ }else if(fade&&(fade.view!==view||fade.day!==day||fade.time!==time))fade=null
+ applyLight(fade?currentLight:daylight(view,season,time))
+ particles(wind.value,view,currentLight)
  ui.update(view,day,time,season)
  slots.forEach(m=>m.visible=(view===0||view===3)&&!state.works.some(w=>w.slot===m.name))
- document.body.style.setProperty('--leak',evening?'#ffaf7a26':'transparent')
 }
 let az=0,el=0,zoom=1
 let dirty=true
@@ -169,16 +199,27 @@ function frame(){
   [-.37,3.19,0,13,-.083,.115,10.5,8.6],
   [1.88,.72,4.49,5.2,.46,-.16,4.8,4.84],
   [-22,1.3,4.1,6.1,.071,0,6.5,4.7],
-  [.36,2.17,1.37,6.48,-.016,-.09,5.54,6.18],
-  [0,.2,0,5,1.49,0,4.2,3.82]
+  [.13,1.84,2.06,7.12,.126,-.09,5.96,6.18],
+  [0,.2,0,5,1.49,0,4.2,3.82],
+  [0,1.02,0,4.8,.169,-.138,3.72,2.74]
  ][view]
- if(view===4&&(session.sample?.kind===1||session.sample?.kind>=5)&&!session.edit){
-  tilt=.52;y=.82;zoom=Math.max(zoom,1.06)
+ if(view===4&&[1,4].includes(session.sample?.kind)&&!session.edit){
+  tilt=.52;y=session.sample.kind===4?.58:.82;zoom=Math.max(zoom,1.06)
  }
- const phi=T.MathUtils.clamp(tilt+el,[ -.136,.09,-.145,-.16,.4 ][view],1.566)
+ if(view===5){
+  if(furniture){
+   furniture.rotation.y=-az
+   // Bring the object centre under the lens as the workshop falls out of frame.
+   const middle=sizeOf(session.sample).height*furniture.scale.y/2
+   y=T.MathUtils.lerp(y,middle+.08,Math.min(1,Math.max(0,(zoom-1)*2)))
+  }
+  renderer.shadowMap.needsUpdate=true
+  el=T.MathUtils.clamp(el,-.085,.46)
+ }
+ const phi=T.MathUtils.clamp(tilt+el,[ -.136,.09,-.145,-.16,.4,.04 ][view],1.566)
  camera.aspect=aspect
  camera.fov=360/PI*Math.atan(Math.max(height,width/aspect)/(2*dist*zoom))
- camera.position.set(x+dist*Math.sin(yaw+az)*Math.cos(phi),y+dist*Math.sin(phi),z+dist*Math.cos(yaw+az)*Math.cos(phi))
+ camera.position.set(x+dist*Math.sin(yaw+(view===5?0:az))*Math.cos(phi),y+dist*Math.sin(phi),z+dist*Math.cos(yaw+(view===5?0:az))*Math.cos(phi))
  camera.lookAt(x,y,z);camera.updateProjectionMatrix()
 }
 let quality=1
@@ -189,7 +230,7 @@ function resize(){
 let requested=0
 async function change(v){
  requested=v
- if(v!==4){
+ if(v<4){
   session.history=[]
   session.sample=null;session.edit=false;session.old=false
  }
@@ -200,8 +241,9 @@ async function change(v){
   message.textContent=''
   if(requested!==v)return
  }
- view=v;az=el=0;zoom=1
- if(v===4||kind!==Math.max(0,v-2)||v===0||v===3)rebuild()
+ if(view!==5||v!==5){az=el=0;zoom=1}
+ view=v
+ if(v>=4||kind!==Math.max(0,v-2)||v===0||v===3)rebuild()
  if(v===1)ui.toast('花壇の区画をタップ')
  if(v===2)ui.toast(season===3?'雪の下の種を探そう':'手前の花をタップして摘む')
  if(v===4&&session.edit)ui.toast('輪をタップして花を挿す')
@@ -209,8 +251,8 @@ async function change(v){
 }
 function tick(skip){
  advance(skip)
- if(state.day!==day)commit()
- else{time=state.time;lighting();if(!save())ui.toast('保存できません')}
+ if(state.day!==day)commit(true)
+ else{time=state.time;lighting(true);if(!save())ui.toast('保存できません')}
 }
 const pointers=new Map()
 let start,span,grip
@@ -220,7 +262,7 @@ function cancelGrip(){
 function gap(){let [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
 function scale(v){zoom=T.MathUtils.clamp(v,.92,2.4);frame()}
 function rotate(dx,dy){
- az=T.MathUtils.clamp(az+dx,view===4?-Infinity:-.44,view===4?Infinity:.44)
+ az=T.MathUtils.clamp(az+dx,view>=4?-Infinity:-.44,view>=4?Infinity:.44)
  el=T.MathUtils.clamp(el+dy,-.36,.57);frame()
 }
 function tap(e){
@@ -253,18 +295,21 @@ function tap(e){
  for(const m of slots){
   if(view!==0&&view!==3)continue
   let p=m.position.clone().project(camera)
-  if(Math.hypot((p.x+1)*innerWidth/2-e.clientX,(1-p.y)*innerHeight/2-e.clientY)<(m===slots[0]&&view===0?14:22))return ui.slot(m.name)
+  const radius=m.name==='玄関の扉'?(m.visible?14:30):22
+  if(Math.hypot((p.x+1)*innerWidth/2-e.clientX,(1-p.y)*innerHeight/2-e.clientY)<radius)return ui.slot(m.name)
  }
  if(view===0||view===3)for(const {w,g} of placed){
   if(ray.intersectObject(g).length)return ui.game.detail(w)
  }
+ if((view===0||view===1)&&scene.userData.tree.some(({a,b,radius})=>ray.ray.distanceSqToSegment(a,b)<radius*radius))return ui.game.tree()
  let point=ray.ray.intersectPlane(new T.Plane(V(0,0,1),-.16),V())
  if(view===0&&point&&Math.abs(point.x+.97)<.72&&point.y<2.6&&point.y>0)return change(3)
  let ground=ray.ray.intersectPlane(new T.Plane(V(0,1,0),-.35),V())
  if(view===0&&ground&&Math.abs(ground.x-1.77)<1.85&&Math.abs(ground.z-4.65)<1.4)return change(1)
  if(view===3){
-  let desk=ray.ray.intersectPlane(new T.Plane(V(0,1,0),-.94),V())
-  if(desk&&Math.abs(desk.x+1.58)<1.65&&Math.abs(desk.z-4.23)<.66)change(4)
+  if(ray.ray.intersectsBox(new T.Box3(V(-2.02,.94,4.13),V(-1.42,1.22,4.63))))return ui.game.book()
+  const desk=new T.Box3(V(-3.23,.77,3.57),V(.07,.95,4.89))
+  if(ray.ray.intersectsBox(desk))return ui.game.desk()
  }
 }
 let shooting=false
@@ -284,8 +329,8 @@ function controls(){
  $('#leave').onclick=()=>setCamera(false)
  $('#quiet').onclick=()=>{document.body.classList.add('quiet');ui.toast('画面をタップすると戻ります')}
  $('#shutter').onclick=()=>{
-  photograph(scene,view,time,season)
-  printView(canvas,grain.image,day,time,view)
+  photograph(scene,view,currentLight,furniture)
+  printView(canvas,grain.image,day,time,view,currentLight.dusk)
   ui.toast('写真を書き出しました')
  }
 
@@ -332,15 +377,19 @@ let last=0,slow=0
 function render(t){
  requestAnimationFrame(render)
  const interval=matchMedia('(pointer: coarse)').matches?30:15
- if(document.hidden||(!dirty&&kind===2)||t-last<interval)return
+ if(document.hidden||document.getElementById('herbarium')?.open||(!dirty&&!fade&&kind>=2)||t-last<interval)return
  dirty=false
  if(t-last>interval*1.8&&t-last<350)slow++
  else slow=Math.max(0,slow-1)
  if(slow>16&&quality>.7){quality*=.83;resize();slow=0}
- last=t;wind.value=matchMedia('(prefers-reduced-motion: reduce)').matches?0:t*.001
- particles(wind.value,view,time)
+ last=t;wind.value=reducedMotion.matches?0:t*.001
+ if(fade){
+  applyLight(reducedMotion.matches?fade.target:fade.sample(t))
+  if(currentLight===fade.target)fade=null
+ }
+ particles(wind.value,view,currentLight)
  if(kind===1){lights[0].l.intensity=lights[0].power*lights[0].s.material.opacity*(1+.066*Math.sin(wind.value*8)+.054*Math.cos(wind.value*14))}
- photograph(scene,view,time,season)
+ photograph(scene,view,currentLight,furniture)
 }
 try{
  images[0].src=images[0].dataset.src
