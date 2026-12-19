@@ -1,5 +1,7 @@
 # 花と記憶の箱庭 ｜ Meadow & Memory
 
+[ブラウザで遊ぶ](https://omochi7777.github.io/hanacraft/)
+
 ## 最初の一輪
 
 PCでは Play.html を Chrome または Edge で開く。WebGL 2 が必要。Preview.html は縦画面で撮影した四季の見本帳。output/playwright 内の画像を参照する。
@@ -42,6 +44,8 @@ PCでは Play.html を Chrome または Edge で開く。WebGL 2 が必要。Pre
 
 このディレクトリで py build.py を実行すると、source から単体版 Play.html と配信用 dist を生成する。node verify.mjs で日次処理、交配、素材収支、手帳と保存形式を確認できる。
 
-GitHub Pages には dist の中身をトップに置く。サイト内の相対パスに対応。HTTPSまたは localhost で初回キャッシュが完了すればオフラインでも再度開ける。ホーム画面用のアイコンとマニフェストを同梱。更新時はサイトのタブをいったんすべて閉じてから開き直す。ローカル確認は py -m http.server 8916 --bind 127.0.0.1 を実行して http://127.0.0.1:8916/dist/ を開く。
+GitHub の main ブランチにプッシュすると、[Publish Hanacraft](https://github.com/omochi7777/hanacraft/actions/workflows/pages.yml) が検証とビルドを実行し、成功した場合に dist の中身だけを GitHub Pages に公開する。生成した dist をコミットする必要はない。
+
+HTTPS または localhost で初回キャッシュが完了すればオフラインでも再度開ける。ホーム画面用のアイコンとマニフェストを同梱。更新時はサイトのタブをいったんすべて閉じてから開き直す。ローカル確認は py -m http.server 8916 --bind 127.0.0.1 を実行して http://127.0.0.1:8916/dist/ を開く。
 
 Three.js r170、RoundedBoxGeometry、hill.jpg、desk.jpg は同梱試作 Meadow-Memory から継承。Three.js の利用条件は source/vendor/three-LICENSE.txt を参照。Yuji Syuku と Klee One は Google Fonts の配布元から取得し、使用文字を中心に WOFF 化。ライセンスは source/assets 内に同梱。
